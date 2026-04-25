@@ -1,0 +1,143 @@
+### FHIR EDU Server — sample requests
+### Use with VS Code REST Client extension or convert to curl
+
+@base = http://localhost:3000/fhir
+
+### ─── CapabilityStatement ──────────────────────────────────────────────────
+
+GET {{base}}/metadata
+Accept: application/fhir+json
+
+### ─── Patient CRUD ──────────────────────────────────────────────────────────
+
+# Create a Patient (server assigns ID)
+POST {{base}}/Patient
+Content-Type: application/fhir+json
+
+{
+  "resourceType": "Patient",
+  "name": [{ "use": "official", "family": "Doe", "given": ["John"] }],
+  "gender": "male",
+  "birthDate": "1980-05-15",
+  "identifier": [{ "system": "http://example.org/mrn", "value": "MRN-001" }]
+}
+
+###
+
+# Read the created patient (replace ID)
+GET {{base}}/Patient/REPLACE_WITH_ID
+
+###
+
+# Search by family name (string prefix match)
+GET {{base}}/Patient?family=Doe
+
+###
+
+# Search by gender (token)
+GET {{base}}/Patient?gender=male
+
+###
+
+# Search by identifier (token with system)
+GET {{base}}/Patient?identifier=http://example.org/mrn|MRN-001
+
+###
+
+# Update patient (replace ID and versionId)
+PUT {{base}}/Patient/REPLACE_WITH_ID
+Content-Type: application/fhir+json
+If-Match: W/"1"
+
+{
+  "resourceType": "Patient",
+  "id": "REPLACE_WITH_ID",
+  "name": [{ "use": "official", "family": "Doe", "given": ["John", "Michael"] }],
+  "gender": "male",
+  "birthDate": "1980-05-15"
+}
+
+###
+
+# Version history
+GET {{base}}/Patient/REPLACE_WITH_ID/_history
+
+###
+
+# Delete patient
+DELETE {{base}}/Patient/REPLACE_WITH_ID
+
+### ─── Observation CRUD ───────────────────────────────────────────────────────
+
+# Create Observation linked to patient
+POST {{base}}/Observation
+Content-Type: application/fhir+json
+
+{
+  "resourceType": "Observation",
+  "status": "final",
+  "code": {
+    "coding": [{
+      "system": "http://loinc.org",
+      "code": "8867-4",
+      "display": "Heart rate"
+    }]
+  },
+  "subject": { "reference": "Patient/REPLACE_WITH_ID" },
+  "effectiveDateTime": "2024-01-15T10:30:00Z",
+  "valueQuantity": {
+    "value": 72,
+    "unit": "beats/minute",
+    "system": "http://unitsofmeasure.org",
+    "code": "/min"
+  }
+}
+
+###
+
+# Search observations by patient
+GET {{base}}/Observation?subject=Patient/REPLACE_WITH_ID
+
+###
+
+# Search by LOINC code
+GET {{base}}/Observation?code=http://loinc.org|8867-4
+
+### ─── Transaction Bundle ─────────────────────────────────────────────────────
+
+# Create a Patient and linked Observation in a single transaction.
+# Internal reference is resolved: urn:uuid:patient-1 → Patient/{assignedId}
+
+POST {{base}}
+Content-Type: application/fhir+json
+
+{
+  "resourceType": "Bundle",
+  "type": "transaction",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:patient-1",
+      "resource": {
+        "resourceType": "Patient",
+        "name": [{ "family": "Smith", "given": ["Jane"] }],
+        "gender": "female"
+      },
+      "request": { "method": "POST", "url": "Patient" }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "status": "final",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "8867-4" }]
+        },
+        "subject": { "reference": "urn:uuid:patient-1" }
+      },
+      "request": { "method": "POST", "url": "Observation" }
+    }
+  ]
+}
+
+### ─── SMART well-known ───────────────────────────────────────────────────────
+
+GET http://localhost:3000/fhir/.well-known/smart-configuration

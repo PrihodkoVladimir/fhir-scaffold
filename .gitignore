@@ -1,0 +1,7 @@
+.*/
+node_modules/
+dist/
+*.local.md
+graph-archi.svg
+graph-files.svg
+.env
