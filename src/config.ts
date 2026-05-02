@@ -8,13 +8,17 @@ function loadConfig() {
   const fhirBaseUrl = new URL(`${baseUrl.origin}/fhir`);
   const oidcDiscoveryEndpoint = getOidcDiscoveryEndpoint();
   const smartEnabled = !!oidcDiscoveryEndpoint;
+  const storeType = getStoreType();
+  const sqlitePath = process.env.SQLITE_PATH ?? './data/fhir.db';
 
   return {
     nodeEnv,
     port,
     fhirBaseUrl,
     oidcDiscoveryEndpoint,
-    smartEnabled
+    smartEnabled,
+    storeType,
+    sqlitePath,
   };
 }
 
@@ -44,4 +48,8 @@ function getOidcDiscoveryEndpoint(): URL | undefined {
     console.warn('OIDC_DISCOVERY_ENDPOINT is not a valid URL — SMART disabled');
     return undefined;
   }
+}
+
+function getStoreType(): 'memory' | 'sqlite' {
+  return process.env.STORE_TYPE === 'sqlite' ? 'sqlite' : 'memory';
 }

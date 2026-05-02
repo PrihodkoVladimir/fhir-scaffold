@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { err, type Result } from 'neverthrow';
+import { ok as resultOk, err, type Result } from 'neverthrow';
 import { type ResourceStore } from '../ResourceStore';
 import { type FhirResult, ok, badRequest, domainErrorToOutcomeResult } from '../fhirResult';
 import { type DomainError, processingError } from '../errors';
@@ -39,23 +39,28 @@ export function processTransaction(
     return { method, url, resource, assignedId };
   });
 
-  const responseEntries: fhir4.BundleEntry<fhir4.Resource>[] = [];
-
-  for (const entry of resolved) {
-    const result = processEntry(store, entry, urnToId, resolved);
-    if (result.isErr()) {
-      return domainErrorToOutcomeResult(result.error);
+  const txResult = store.withTransaction((): Result<fhir4.BundleEntry<fhir4.Resource>[], DomainError> => {
+    const responseEntries: fhir4.BundleEntry<fhir4.Resource>[] = [];
+    for (const entry of resolved) {
+      const result = processEntry(store, entry, urnToId, resolved);
+      if (result.isErr()) {
+        return err(result.error);
+      }
+      responseEntries.push(result.value);
     }
-    responseEntries.push(result.value);
+    return resultOk(responseEntries);
+  });
+
+  if (txResult.isErr()) {
+    return domainErrorToOutcomeResult(txResult.error);
   }
 
   return ok({
     resourceType: 'Bundle',
     type: 'transaction-response' as const,
-    entry: responseEntries,
+    entry: txResult.value,
   } satisfies fhir4.Bundle<fhir4.Resource>);
 }
-
 
 function resolveRefs(
   obj: unknown,
@@ -141,7 +146,6 @@ function processEntry(
       return err(processingError(`Unsupported transaction method: ${method} ${url}`));
   }
 }
-
 
 function parseResourceUrl(url: string): [resourceType: string, id: string] {
   const [resourceType, id] = url.split('/');

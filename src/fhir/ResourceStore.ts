@@ -37,5 +37,12 @@ export interface ResourceStore {
 
   listAll<T extends fhir4.Resource>(
     resourceType: string
-  ): T[]; // listAll usually doesn't fail in this context, or it returns empty
+  ): T[];
+
+  search<T extends fhir4.Resource>(
+    resourceType: string,
+    params: Record<string, string>,
+  ): Result<T[], DomainError>;
+
+  withTransaction<T>(fn: () => Result<T, DomainError>): Result<T, DomainError>;
 }

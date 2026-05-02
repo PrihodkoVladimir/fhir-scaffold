@@ -98,6 +98,11 @@ export function domainErrorToOutcomeResult(error: DomainError): FhirResult<fhir4
         `Version conflict for ${error.resourceType}/${error.id}: ` +
         `client expected versionId "${error.expected}", server has "${error.actual}"`,
       );
+    case 'ResourceReferenced':
+      return conflict(
+        `${error.resourceType}/${error.id} is referenced by ` +
+        error.referencedBy.map((r) => `${r.resourceType}/${r.id}`).join(', '),
+      );
     case 'ProcessingError':
       return fatal(error.message);
     default:

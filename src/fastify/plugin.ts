@@ -9,12 +9,20 @@ export async function fhirPlugin(
 ): Promise<void> {
   const { config } = options;
 
-  const fhirConfig: FhirConfig = {
-    baseUrl: config.fhirBaseUrl,
-    storeType: 'memory',
-    smartEnabled: config.smartEnabled,
-    oidcDiscoveryEndpoint: config.oidcDiscoveryEndpoint,
-  };
+  const fhirConfig: FhirConfig = config.storeType === 'sqlite'
+    ? {
+        storeType: 'sqlite',
+        sqlitePath: config.sqlitePath,
+        baseUrl: config.fhirBaseUrl,
+        smartEnabled: config.smartEnabled,
+        oidcDiscoveryEndpoint: config.oidcDiscoveryEndpoint,
+      }
+    : {
+        storeType: 'memory',
+        baseUrl: config.fhirBaseUrl,
+        smartEnabled: config.smartEnabled,
+        oidcDiscoveryEndpoint: config.oidcDiscoveryEndpoint,
+      };
 
   const dispatch = createFhirDispatcher(fhirConfig);
 

@@ -1,8 +1,5 @@
-export type StoreType = 'memory';
+export type StoreType = 'memory' | 'sqlite';
 
-export interface FhirConfig {
-  baseUrl: URL;
-  storeType: StoreType;
-  smartEnabled: boolean;
-  oidcDiscoveryEndpoint?: URL;
-}
+export type FhirConfig =
+  | { storeType: 'memory'; baseUrl: URL; smartEnabled: boolean; oidcDiscoveryEndpoint?: URL }
+  | { storeType: 'sqlite'; sqlitePath: string; baseUrl: URL; smartEnabled: boolean; oidcDiscoveryEndpoint?: URL };
