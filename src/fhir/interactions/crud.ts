@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { type ResourceStore } from '../ResourceStore';
 import { type FhirResult, resourceCreated, badRequest, resourceOk, domainErrorToOutcomeResult, noContent, ok } from '../fhirResult';
 
@@ -69,7 +70,7 @@ export function history(
   );
 }
 
-function buildHistoryBundle(resources: fhir4.Resource[], selfUrl: string): fhir4.Bundle<fhir4.Resource> {
+function buildHistoryBundle(resources: fhir4.Resource[], selfUrl: string): fhir4.Bundle {
   return {
     resourceType: 'Bundle',
     type: 'history',

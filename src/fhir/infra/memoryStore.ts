@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { v4 as uuidv4 } from 'uuid';
 import { ok, err, type Result } from 'neverthrow';
 import { type DomainError, resourceNotFound, resourceVersionConflict, resourceReferenced } from '../errors';
@@ -25,7 +26,7 @@ export function createInMemoryResourceStore(
       resourceType,
       id,
       meta: stampMeta(body as fhir4.Resource, '1'),
-    } as T;
+    } as unknown as T;
 
     map.set(key(resourceType, id), {
       current: resource,
@@ -77,7 +78,7 @@ export function createInMemoryResourceStore(
         resourceType,
         id,
         meta: stampMeta(body as fhir4.Resource, '1'),
-      } as T;
+      } as unknown as T;
       map.set(key(resourceType, id), { current: resource, history: [], deleted: false });
       return ok(resource);
     }
@@ -94,7 +95,7 @@ export function createInMemoryResourceStore(
       resourceType,
       id,
       meta: stampMeta(body as fhir4.Resource, nextVersion),
-    } as T;
+    } as unknown as T;
 
     existing.history.push(existing.current);
     existing.current = updated;

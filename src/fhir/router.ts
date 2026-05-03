@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { type FhirConfig } from './config';
 import { type ResourceStore } from './ResourceStore';
 import { createInMemoryResourceStore } from './infra/memoryStore';
@@ -100,7 +101,7 @@ export function buildFhirRoutes(store: ResourceStore, config: FhirConfig): FhirR
   routes.push({
     method: 'POST',
     path: '/',
-    handler: (req) => processTransaction(store, req.body as fhir4.Bundle<fhir4.Resource>),
+    handler: (req) => processTransaction(store, req.body as fhir4.Bundle),
   });
 
   for (const resourceType of Object.keys(SEARCH_PARAM_REGISTRY)) {

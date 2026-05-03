@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { ResultAsync, okAsync, errAsync } from 'neverthrow';
 import { type FhirConfig } from './config';
 import { SEARCH_PARAM_REGISTRY } from './searchParams';
@@ -106,7 +107,7 @@ export function buildCapabilityStatement(smartConfig?: SmartConfig): fhir4.Capab
         resource: Object.keys(SEARCH_PARAM_REGISTRY).map((type) => {
           const searchParams = SEARCH_PARAM_REGISTRY[type] ?? [];
           return {
-            type,
+            type: type as fhir4.CapabilityStatementRestResource['type'],
             versioning: 'versioned',
             interaction: [
               { code: 'read' },

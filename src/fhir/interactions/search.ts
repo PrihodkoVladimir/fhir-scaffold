@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { type ResourceStore } from '../ResourceStore';
 import { type FhirResult, ok, domainErrorToOutcomeResult } from '../fhirResult';
 
@@ -25,7 +26,7 @@ export function search(
   return ok(buildSearchBundle(result.value, selfUrl));
 }
 
-function buildSearchBundle(resources: fhir4.Resource[], selfUrl: string): fhir4.Bundle<fhir4.Resource> {
+function buildSearchBundle(resources: fhir4.Resource[], selfUrl: string): fhir4.Bundle {
   const baseResourceUrl = selfUrl.split('?')[0].replace(/\/$/, '');
   return {
     resourceType: 'Bundle',

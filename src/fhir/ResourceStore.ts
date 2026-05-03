@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { type Result } from 'neverthrow';
 import { type DomainError } from './errors';
 

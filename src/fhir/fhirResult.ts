@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { type DomainError } from './errors';
 
 export interface FhirResult<T = fhir4.Resource> {
@@ -44,11 +45,12 @@ export function resourceCreated(resource: fhir4.Resource, location: string): Fhi
 // ── OperationOutcome builders ─────────────────────────────────────────────────
 
 type IssueSeverity = fhir4.OperationOutcomeIssue['severity'];
+type IssueCode = fhir4.OperationOutcomeIssue['code'];
 
 export function outcomeResult(
   status: number,
   severity: IssueSeverity,
-  code: string,
+  code: IssueCode,
   diagnostics: string,
   expression?: string[],
 ): FhirResult<fhir4.OperationOutcome> {

@@ -1,3 +1,5 @@
+import type * as fhir4 from 'fhir/r4';
+
 export type SearchParamType = 'string' | 'token' | 'date' | 'reference' | 'quantity' | 'number';
 
 export interface SearchParamDefinition {

@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { v4 as uuidv4 } from 'uuid';
 import { ok as resultOk, err, type Result } from 'neverthrow';
 import { type ResourceStore } from '../ResourceStore';
@@ -13,13 +14,13 @@ interface ResolvedEntry {
 
 export function processTransaction(
   store: ResourceStore,
-  bundle: fhir4.Bundle<fhir4.Resource>,
-): FhirResult<fhir4.Bundle<fhir4.Resource> | fhir4.OperationOutcome> {
+  bundle: fhir4.Bundle,
+): FhirResult<fhir4.Bundle | fhir4.OperationOutcome> {
   if (!bundle || bundle.resourceType !== 'Bundle' || bundle.type !== 'transaction') {
     return badRequest('Body must be a Bundle of type "transaction"');
   }
 
-  const entries: fhir4.BundleEntry<fhir4.Resource>[] = bundle.entry ?? [];
+  const entries: fhir4.BundleEntry[] = bundle.entry ?? [];
 
   const urnToId = new Map<string, string>();
   const resolved: ResolvedEntry[] = entries.map((entry) => {
@@ -39,8 +40,8 @@ export function processTransaction(
     return { method, url, resource, assignedId };
   });
 
-  const txResult = store.withTransaction((): Result<fhir4.BundleEntry<fhir4.Resource>[], DomainError> => {
-    const responseEntries: fhir4.BundleEntry<fhir4.Resource>[] = [];
+  const txResult = store.withTransaction((): Result<fhir4.BundleEntry[], DomainError> => {
+    const responseEntries: fhir4.BundleEntry[] = [];
     for (const entry of resolved) {
       const result = processEntry(store, entry, urnToId, resolved);
       if (result.isErr()) {
@@ -59,7 +60,7 @@ export function processTransaction(
     resourceType: 'Bundle',
     type: 'transaction-response' as const,
     entry: txResult.value,
-  } satisfies fhir4.Bundle<fhir4.Resource>);
+  } satisfies fhir4.Bundle);
 }
 
 function resolveRefs(
@@ -98,7 +99,7 @@ function processEntry(
   entry: ResolvedEntry,
   urnToId: Map<string, string>,
   resolved: ResolvedEntry[],
-): Result<fhir4.BundleEntry<fhir4.Resource>, DomainError> {
+): Result<fhir4.BundleEntry, DomainError> {
   const { method, url, resource, assignedId } = entry;
   const r = resource
     ? (resolveRefs(resource, urnToId, resolved) as fhir4.Resource)

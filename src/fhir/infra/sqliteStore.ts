@@ -1,3 +1,4 @@
+import type * as fhir4 from 'fhir/r4';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -141,7 +142,7 @@ function sqlCreate<T extends fhir4.Resource>(
 ): Result<T, DomainError> {
   return runInTx(ctx, () => {
     const id = uuidv4();
-    const resource = { ...body, resourceType, id, meta: stampMeta(body as fhir4.Resource, '1') } as T;
+    const resource = { ...body, resourceType, id, meta: stampMeta(body as fhir4.Resource, '1') } as unknown as T;
     ctx.stmts.insertResource.run(resourceType, id, 1, resource.meta!.lastUpdated!, JSON.stringify(resource));
     populateIndex(ctx, resourceType, id, resource);
     return ok(resource);
@@ -184,7 +185,7 @@ function sqlUpdate<T extends fhir4.Resource>(
     const existing = ctx.stmts.selectResource.get(resourceType, id) as ResourceRow | undefined;
 
     if (!existing) {
-      const resource = { ...body, resourceType, id, meta: stampMeta(body as fhir4.Resource, '1') } as T;
+      const resource = { ...body, resourceType, id, meta: stampMeta(body as fhir4.Resource, '1') } as unknown as T;
       ctx.stmts.insertResource.run(resourceType, id, 1, resource.meta!.lastUpdated!, JSON.stringify(resource));
       populateIndex(ctx, resourceType, id, resource);
       return ok(resource);
@@ -196,7 +197,7 @@ function sqlUpdate<T extends fhir4.Resource>(
     }
 
     const nextVersion = String(existing.version_id + 1);
-    const updated = { ...body, resourceType, id, meta: stampMeta(body as fhir4.Resource, nextVersion) } as T;
+    const updated = { ...body, resourceType, id, meta: stampMeta(body as fhir4.Resource, nextVersion) } as unknown as T;
     ctx.stmts.insertHistory.run(resourceType, id, existing.version_id, existing.last_updated, existing.data);
     ctx.stmts.updateResource.run(parseInt(nextVersion, 10), updated.meta!.lastUpdated!, JSON.stringify(updated), resourceType, id);
     populateIndex(ctx, resourceType, id, updated);
