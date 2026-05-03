@@ -1,9 +1,7 @@
 import type * as fhir4 from 'fhir/r4';
 import { type FhirConfig } from './config';
-import { ResourceStore } from './ResourceStore';
-import { InMemoryResourceStore } from './infra/InMemoryResourceStore';
-import { SqliteResourceStore } from './infra/SqliteResourceStore';
-import { type FhirResult, ok, badGateway, badRequest, fatal, jsonResult, notFound } from './fhirResult';
+import { type ResourceStore } from './ResourceStore';
+import { type FhirResult, ok, badGateway, jsonResult } from './fhirResult';
 import { type SmartConfig, getSmartConfig, buildCapabilityStatement } from './metadata';
 import { search, create, read, readVersion, history, update, deleteResource, processTransaction } from './interactions';
 import { SEARCH_PARAM_REGISTRY } from './searchParams';
@@ -110,75 +108,4 @@ export function buildFhirRoutes(store: ResourceStore, config: FhirConfig): FhirR
   }
 
   return routes;
-}
-
-// ── Dispatcher ────────────────────────────────────────────────────────────────
-
-function matchPath(pattern: string, path: string): Record<string, string> | null {
-  const pp = pattern.split('/');
-  const vp = path.split('/');
-  if (pp.length !== vp.length) {
-    return null;
-  }
-  const params: Record<string, string> = {};
-  for (let i = 0; i < pp.length; i++) {
-    if (pp[i].startsWith(':')) {
-      params[pp[i].slice(1)] = vp[i];
-    } else if (pp[i] !== vp[i]) {
-      return null;
-    }
-  }
-  return params;
-}
-
-function createStore(config: FhirConfig): ResourceStore {
-  switch (config.storeType) {
-    case 'memory':
-      return new InMemoryResourceStore(SEARCH_PARAM_REGISTRY);
-    case 'sqlite':
-      return new SqliteResourceStore(config.sqlitePath, SEARCH_PARAM_REGISTRY);
-  }
-}
-
-export function createFhirDispatcher(config: FhirConfig) {
-  const routes = buildFhirRoutes(createStore(config), config);
-  return async function dispatch(req: {
-    method: string;
-    url: string;
-    body: string;
-    headers: Record<string, string | undefined>;
-  }): Promise<FhirResult<unknown>> {
-    try {
-      const [rawPath, rawQuery = ''] = req.url.split('?', 2);
-      const path = rawPath.slice(config.baseUrl.pathname.length) || '/';
-      const query = Object.fromEntries(new URLSearchParams(rawQuery));
-
-      let body: unknown;
-      if (req.body) {
-        try {
-          body = JSON.parse(req.body);
-        } catch {
-          return badRequest('Invalid JSON');
-        }
-      }
-
-      for (const route of routes) {
-        if (route.method !== req.method) {
-          continue;
-        }
-        const params = matchPath(route.path, path);
-        if (params !== null) {
-          return await route.handler({
-            params,
-            query,
-            body,
-            headers: req.headers
-          });
-        }
-      }
-      return notFound(`${req.method} ${path}`);
-    } catch (err) {
-      return fatal(err instanceof Error ? err.message : String(err));
-    }
-  };
 }
