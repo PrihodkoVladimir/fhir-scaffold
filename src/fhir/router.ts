@@ -1,8 +1,8 @@
 import type * as fhir4 from 'fhir/r4';
 import { type FhirConfig } from './config';
 import { ResourceStore } from './ResourceStore';
-import { InMemoryResourceStore } from './infra/memoryStore';
-import { SqliteResourceStore } from './infra/sqliteStore';
+import { InMemoryResourceStore } from './infra/InMemoryResourceStore';
+import { SqliteResourceStore } from './infra/SqliteResourceStore';
 import { type FhirResult, ok, badGateway, badRequest, fatal, jsonResult, notFound } from './fhirResult';
 import { type SmartConfig, getSmartConfig, buildCapabilityStatement } from './metadata';
 import { search, create, read, readVersion, history, update, deleteResource, processTransaction } from './interactions';
