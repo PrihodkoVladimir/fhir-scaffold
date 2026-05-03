@@ -5,7 +5,7 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { ok, err, type Result } from 'neverthrow';
 import { type DomainError, resourceNotFound, resourceVersionConflict, resourceReferenced, processingError } from '../errors';
-import { type ResourceStore } from '../ResourceStore';
+import { ResourceStore, type TransactionEntry } from '../ResourceStore';
 import { type SearchParamDefinition } from '../searchParams';
 
 const DDL = `
@@ -105,32 +105,72 @@ interface SqlCtx {
   tx: TxState;
 }
 
-// ── Factory ───────────────────────────────────────────────────────────────────
+export class SqliteResourceStore extends ResourceStore {
+  private readonly ctx: SqlCtx;
 
-export function createSqliteResourceStore(
-  sqlitePath: string,
-  registry: Record<string, SearchParamDefinition[]>,
-): ResourceStore {
-  if (sqlitePath !== ':memory:') {
-    fs.mkdirSync(path.dirname(path.resolve(sqlitePath)), { recursive: true });
+  constructor(sqlitePath: string, registry: Record<string, SearchParamDefinition[]>) {
+    super();
+    if (sqlitePath !== ':memory:') {
+      fs.mkdirSync(path.dirname(path.resolve(sqlitePath)), { recursive: true });
+    }
+    const db = new DatabaseSync(sqlitePath);
+    db.exec(DDL);
+    this.ctx = { db, stmts: prepareStmts(db), registry, tx: { inTransaction: false } };
   }
 
-  const db = new DatabaseSync(sqlitePath);
-  db.exec(DDL);
+  create<T extends fhir4.Resource>(
+    resourceType: string,
+    body: Omit<T, 'id' | 'meta'>,
+  ): Result<T, DomainError> {
+    return sqlCreate(this.ctx, resourceType, body);
+  }
 
-  const ctx: SqlCtx = { db, stmts: prepareStmts(db), registry, tx: { inTransaction: false } };
+  read<T extends fhir4.Resource>(resourceType: string, id: string): Result<T, DomainError> {
+    return sqlRead(this.ctx, resourceType, id);
+  }
 
-  return {
-    create: (rt, body) => sqlCreate(ctx, rt, body),
-    read: (rt, id) => sqlRead(ctx, rt, id),
-    readVersion: (rt, id, vid) => sqlReadVersion(ctx, rt, id, vid),
-    update: (rt, id, body, ifMatch) => sqlUpdate(ctx, rt, id, body, ifMatch),
-    delete: (rt, id) => sqlDelete(ctx, rt, id),
-    history: (rt, id) => sqlHistory(ctx, rt, id),
-    listAll: (rt) => sqlListAll(ctx, rt),
-    search: (rt, params) => sqlSearch(ctx, rt, params),
-    withTransaction: (fn) => runInTx(ctx, fn),
-  };
+  readVersion<T extends fhir4.Resource>(
+    resourceType: string,
+    id: string,
+    versionId: string,
+  ): Result<T, DomainError> {
+    return sqlReadVersion(this.ctx, resourceType, id, versionId);
+  }
+
+  update<T extends fhir4.Resource>(
+    resourceType: string,
+    id: string,
+    body: Omit<T, 'meta'>,
+    ifMatch?: string,
+  ): Result<T, DomainError> {
+    return sqlUpdate(this.ctx, resourceType, id, body, ifMatch);
+  }
+
+  delete(resourceType: string, id: string): Result<void, DomainError> {
+    return sqlDelete(this.ctx, resourceType, id);
+  }
+
+  history(resourceType: string, id: string): Result<fhir4.Resource[], DomainError> {
+    return sqlHistory(this.ctx, resourceType, id);
+  }
+
+  listAll<T extends fhir4.Resource>(resourceType: string): T[] {
+    return sqlListAll(this.ctx, resourceType);
+  }
+
+  search<T extends fhir4.Resource>(
+    resourceType: string,
+    params: Record<string, string>,
+  ): Result<T[], DomainError> {
+    return sqlSearch(this.ctx, resourceType, params);
+  }
+
+  override transaction(
+    entries: TransactionEntry[],
+    urnToId: Map<string, string>,
+  ): Result<fhir4.BundleEntry[], DomainError> {
+    return runInTx(this.ctx, () => super.transaction(entries, urnToId));
+  }
 }
 
 // ── Store operations ──────────────────────────────────────────────────────────

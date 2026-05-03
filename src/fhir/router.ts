@@ -1,8 +1,8 @@
 import type * as fhir4 from 'fhir/r4';
 import { type FhirConfig } from './config';
-import { type ResourceStore } from './ResourceStore';
-import { createInMemoryResourceStore } from './infra/memoryStore';
-import { createSqliteResourceStore } from './infra/sqliteStore';
+import { ResourceStore } from './ResourceStore';
+import { InMemoryResourceStore } from './infra/memoryStore';
+import { SqliteResourceStore } from './infra/sqliteStore';
 import { type FhirResult, ok, badGateway, badRequest, fatal, jsonResult, notFound } from './fhirResult';
 import { type SmartConfig, getSmartConfig, buildCapabilityStatement } from './metadata';
 import { search, create, read, readVersion, history, update, deleteResource, processTransaction } from './interactions';
@@ -134,9 +134,9 @@ function matchPath(pattern: string, path: string): Record<string, string> | null
 function createStore(config: FhirConfig): ResourceStore {
   switch (config.storeType) {
     case 'memory':
-      return createInMemoryResourceStore(SEARCH_PARAM_REGISTRY);
+      return new InMemoryResourceStore(SEARCH_PARAM_REGISTRY);
     case 'sqlite':
-      return createSqliteResourceStore(config.sqlitePath, SEARCH_PARAM_REGISTRY);
+      return new SqliteResourceStore(config.sqlitePath, SEARCH_PARAM_REGISTRY);
   }
 }
 

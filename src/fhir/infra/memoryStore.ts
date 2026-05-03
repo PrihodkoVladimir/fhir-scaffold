@@ -2,7 +2,7 @@ import type * as fhir4 from 'fhir/r4';
 import { v4 as uuidv4 } from 'uuid';
 import { ok, err, type Result } from 'neverthrow';
 import { type DomainError, resourceNotFound, resourceVersionConflict, resourceReferenced } from '../errors';
-import { type ResourceStore } from '../ResourceStore';
+import { ResourceStore } from '../ResourceStore';
 import { type SearchParamDefinition } from '../searchParams';
 
 interface StoredResource<T extends fhir4.Resource = fhir4.Resource> {
@@ -11,12 +11,16 @@ interface StoredResource<T extends fhir4.Resource = fhir4.Resource> {
   deleted: boolean;
 }
 
-export function createInMemoryResourceStore(
-  registry: Record<string, SearchParamDefinition[]>,
-): ResourceStore {
-  const map = new Map<string, StoredResource>();
+export class InMemoryResourceStore extends ResourceStore {
+  private readonly map = new Map<string, StoredResource>();
+  private readonly registry: Record<string, SearchParamDefinition[]>;
 
-  function create<T extends fhir4.Resource>(
+  constructor(registry: Record<string, SearchParamDefinition[]>) {
+    super();
+    this.registry = registry;
+  }
+
+  create<T extends fhir4.Resource>(
     resourceType: string,
     body: Omit<T, 'id' | 'meta'>,
   ): Result<T, DomainError> {
@@ -28,7 +32,7 @@ export function createInMemoryResourceStore(
       meta: stampMeta(body as fhir4.Resource, '1'),
     } as unknown as T;
 
-    map.set(key(resourceType, id), {
+    this.map.set(key(resourceType, id), {
       current: resource,
       history: [],
       deleted: false,
@@ -36,20 +40,20 @@ export function createInMemoryResourceStore(
     return ok(resource);
   }
 
-  function read<T extends fhir4.Resource>(resourceType: string, id: string): Result<T, DomainError> {
-    const entry = map.get(key(resourceType, id));
+  read<T extends fhir4.Resource>(resourceType: string, id: string): Result<T, DomainError> {
+    const entry = this.map.get(key(resourceType, id));
     if (!entry || entry.deleted) {
       return err(resourceNotFound(resourceType, id));
     }
     return ok(entry.current as T);
   }
 
-  function readVersion<T extends fhir4.Resource>(
+  readVersion<T extends fhir4.Resource>(
     resourceType: string,
     id: string,
     versionId: string,
   ): Result<T, DomainError> {
-    const entry = map.get(key(resourceType, id));
+    const entry = this.map.get(key(resourceType, id));
     if (!entry) {
       return err(resourceNotFound(resourceType, id));
     }
@@ -63,13 +67,13 @@ export function createInMemoryResourceStore(
     return ok(historical as T);
   }
 
-  function update<T extends fhir4.Resource>(
+  update<T extends fhir4.Resource>(
     resourceType: string,
     id: string,
     body: Omit<T, 'meta'>,
     ifMatch?: string,
   ): Result<T, DomainError> {
-    const existing = map.get(key(resourceType, id));
+    const existing = this.map.get(key(resourceType, id));
     const isNew = !existing || existing.deleted;
 
     if (isNew) {
@@ -79,7 +83,7 @@ export function createInMemoryResourceStore(
         id,
         meta: stampMeta(body as fhir4.Resource, '1'),
       } as unknown as T;
-      map.set(key(resourceType, id), { current: resource, history: [], deleted: false });
+      this.map.set(key(resourceType, id), { current: resource, history: [], deleted: false });
       return ok(resource);
     }
 
@@ -102,13 +106,13 @@ export function createInMemoryResourceStore(
     return ok(updated);
   }
 
-  function del(resourceType: string, id: string): Result<void, DomainError> {
-    const entry = map.get(key(resourceType, id));
+  delete(resourceType: string, id: string): Result<void, DomainError> {
+    const entry = this.map.get(key(resourceType, id));
     if (!entry || entry.deleted) {
       return err(resourceNotFound(resourceType, id));
     }
 
-    const refs = findReferences(resourceType, id);
+    const refs = this.findReferences(resourceType, id);
     if (refs.length > 0) {
       return err(resourceReferenced(resourceType, id, refs));
     }
@@ -117,48 +121,17 @@ export function createInMemoryResourceStore(
     return ok(undefined);
   }
 
-  function findReferences(
-    targetType: string,
-    targetId: string,
-  ): Array<{ resourceType: string; id: string }> {
-    const target = `${targetType}/${targetId}`;
-    const refs: Array<{ resourceType: string; id: string }> = [];
-
-    for (const [k, entry] of map.entries()) {
-      if (entry.deleted) {
-        continue;
-      }
-      const [rt] = k.split('/');
-      if (rt === targetType && entry.current.id === targetId) {
-        continue;
-      }
-      const paramDefs = registry[rt] ?? [];
-      for (const def of paramDefs) {
-        if (def.type !== 'reference') {
-          continue;
-        }
-        const values = def.extract(entry.current);
-        if (values.some((v) => v === target)) {
-          refs.push({ resourceType: rt, id: entry.current.id! });
-          break;
-        }
-      }
-    }
-
-    return refs;
-  }
-
-  function history(resourceType: string, id: string): Result<fhir4.Resource[], DomainError> {
-    const entry = map.get(key(resourceType, id));
+  history(resourceType: string, id: string): Result<fhir4.Resource[], DomainError> {
+    const entry = this.map.get(key(resourceType, id));
     if (!entry) {
       return err(resourceNotFound(resourceType, id));
     }
     return ok([...entry.history, entry.current]);
   }
 
-  function listAll<T extends fhir4.Resource>(resourceType: string): T[] {
+  listAll<T extends fhir4.Resource>(resourceType: string): T[] {
     const results: T[] = [];
-    for (const [k, entry] of map.entries()) {
+    for (const [k, entry] of this.map.entries()) {
       if (k.startsWith(`${resourceType}/`) && !entry.deleted) {
         results.push(entry.current as T);
       }
@@ -166,12 +139,12 @@ export function createInMemoryResourceStore(
     return results;
   }
 
-  function search<T extends fhir4.Resource>(
+  search<T extends fhir4.Resource>(
     resourceType: string,
     params: Record<string, string>,
   ): Result<T[], DomainError> {
-    const paramDefs = registry[resourceType] ?? [];
-    const resources = listAll<T>(resourceType);
+    const paramDefs = this.registry[resourceType] ?? [];
+    const resources = this.listAll<T>(resourceType);
 
     const results = resources.filter((resource) => {
       for (const [paramName, paramValue] of Object.entries(params)) {
@@ -190,21 +163,36 @@ export function createInMemoryResourceStore(
     return ok(results);
   }
 
-  function withTransaction<T>(fn: () => Result<T, DomainError>): Result<T, DomainError> {
-    return fn();
-  }
+  private findReferences(
+    targetType: string,
+    targetId: string,
+  ): Array<{ resourceType: string; id: string }> {
+    const target = `${targetType}/${targetId}`;
+    const refs: Array<{ resourceType: string; id: string }> = [];
 
-  return {
-    create,
-    read,
-    readVersion,
-    update,
-    delete: del,
-    history,
-    listAll,
-    search,
-    withTransaction,
-  };
+    for (const [k, entry] of this.map.entries()) {
+      if (entry.deleted) {
+        continue;
+      }
+      const [rt] = k.split('/');
+      if (rt === targetType && entry.current.id === targetId) {
+        continue;
+      }
+      const paramDefs = this.registry[rt] ?? [];
+      for (const def of paramDefs) {
+        if (def.type !== 'reference') {
+          continue;
+        }
+        const values = def.extract(entry.current);
+        if (values.some((v) => v === target)) {
+          refs.push({ resourceType: rt, id: entry.current.id! });
+          break;
+        }
+      }
+    }
+
+    return refs;
+  }
 }
 
 function key(resourceType: string, id: string): string {
