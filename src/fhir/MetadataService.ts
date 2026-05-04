@@ -3,8 +3,6 @@ import { ResultAsync, okAsync, errAsync } from 'neverthrow';
 import { type FhirConfig } from './config';
 import { SEARCH_PARAM_REGISTRY } from './searchParams';
 
-// ── SMART configuration ───────────────────────────────────────────────────────
-
 interface OpenIdConfig {
   issuer: string;
   authorization_endpoint: string;
@@ -22,138 +20,144 @@ export interface SmartConfig {
   capabilities: string[];
 }
 
-// Module-level cache: OIDC config is immutable at runtime so one fetch is enough.
-let cachedSmartConfig: SmartConfig | null = null;
+export class MetadataService {
+  private cache: SmartConfig | null = null;
 
-export function resetSmartConfigCache(): void {
-  cachedSmartConfig = null;
-}
+  constructor(private readonly config: FhirConfig) {}
 
-export function getSmartConfig(config: Pick<FhirConfig, 'oidcDiscoveryEndpoint'>): ResultAsync<SmartConfig, string> {
-  if (cachedSmartConfig) {
-    return okAsync(cachedSmartConfig);
+  getSmartConfig(): ResultAsync<SmartConfig, string> {
+    if (this.cache) {
+      return okAsync(this.cache);
+    }
+
+    if (!this.config.oidcDiscoveryEndpoint) {
+      return errAsync('OIDC_DISCOVERY_ENDPOINT is not configured');
+    }
+
+    const endpoint = this.config.oidcDiscoveryEndpoint;
+
+    return ResultAsync.fromPromise(
+      fetch(endpoint).then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`Failed to fetch OpenID configuration: ${response.statusText}`);
+        }
+        return (await response.json()) as OpenIdConfig;
+      }),
+      (e) => (e instanceof Error ? e.message : String(e)),
+    ).map((openIdConfig) => {
+      this.cache = {
+        issuer: openIdConfig.issuer,
+        authorization_endpoint: openIdConfig.authorization_endpoint,
+        token_endpoint: openIdConfig.token_endpoint,
+        jwks_uri: openIdConfig.jwks_uri,
+        scopes_supported: [
+          'openid',
+          'profile',
+          'fhirUser',
+          'launch',
+          'launch/patient',
+          'patient/*.read',
+          'patient/*.write',
+          'user/*.read',
+          'user/*.write',
+          'system/*.read',
+          'system/*.write',
+        ],
+        response_types_supported: ['code'],
+        capabilities: [
+          'launch-ehr',
+          'launch-standalone',
+          'client-public',
+          'client-confidential-symmetric',
+          'sso-openid-connect',
+          'context-banner',
+          'context-style',
+          'context-ehr-patient',
+          'permission-patient',
+          'permission-user',
+          'permission-offline',
+        ],
+      };
+      return this.cache;
+    });
   }
 
-  if (!config.oidcDiscoveryEndpoint) {
-    return errAsync('OIDC_DISCOVERY_ENDPOINT is not configured');
-  }
+  async buildCapabilityStatement(): Promise<fhir4.CapabilityStatement> {
+    let smartConfig: SmartConfig | undefined;
+    if (this.config.smartEnabled) {
+      const result = await this.getSmartConfig();
+      result.match(
+        (sc) => { smartConfig = sc; },
+        (error) => { console.error('Failed to include SMART security in metadata:', error); },
+      );
+    }
 
-  const endpoint = config.oidcDiscoveryEndpoint;
-
-  return ResultAsync.fromPromise(
-    fetch(endpoint).then(async (response) => {
-      if (!response.ok) {
-        throw new Error(`Failed to fetch OpenID configuration: ${response.statusText}`);
-      }
-      return (await response.json()) as OpenIdConfig;
-    }),
-    (e) => (e instanceof Error ? e.message : String(e)),
-  ).map((openIdConfig) => {
-    cachedSmartConfig = {
-      issuer: openIdConfig.issuer,
-      authorization_endpoint: openIdConfig.authorization_endpoint,
-      token_endpoint: openIdConfig.token_endpoint,
-      jwks_uri: openIdConfig.jwks_uri,
-      scopes_supported: [
-        'openid',
-        'profile',
-        'fhirUser',
-        'launch',
-        'launch/patient',
-        'patient/*.read',
-        'patient/*.write',
-        'user/*.read',
-        'user/*.write',
-        'system/*.read',
-        'system/*.write',
-      ],
-      response_types_supported: ['code'],
-      capabilities: [
-        'launch-ehr',
-        'launch-standalone',
-        'client-public',
-        'client-confidential-symmetric',
-        'sso-openid-connect',
-        'context-banner',
-        'context-style',
-        'context-ehr-patient',
-        'permission-patient',
-        'permission-user',
-        'permission-offline',
-      ],
-    };
-    return cachedSmartConfig;
-  });
-}
-
-// ── Capability statement ──────────────────────────────────────────────────────
-
-export function buildCapabilityStatement(smartConfig?: SmartConfig): fhir4.CapabilityStatement {
-  const capability: fhir4.CapabilityStatement = {
-    resourceType: 'CapabilityStatement',
-    id: 'fhir-edu-server',
-    meta: {
-      versionId: '1',
-      lastUpdated: new Date().toISOString(),
-    },
-    status: 'active',
-    date: new Date().toISOString(),
-    kind: 'instance',
-    fhirVersion: '4.0.1',
-    format: ['application/fhir+json', 'application/json'],
-    rest: [
-      {
-        mode: 'server',
-        resource: Object.keys(SEARCH_PARAM_REGISTRY).map((type) => {
-          const searchParams = SEARCH_PARAM_REGISTRY[type] ?? [];
-          return {
-            type: type as fhir4.CapabilityStatementRestResource['type'],
-            versioning: 'versioned',
-            interaction: [
-              { code: 'read' },
-              { code: 'vread' },
-              { code: 'update' },
-              { code: 'delete' },
-              { code: 'history-instance' },
-              { code: 'create' },
-              { code: 'search-type' },
-            ],
-            searchParam: searchParams.map((p) => ({
-              name: p.name,
-              type: p.type,
-              documentation: p.documentation ?? '',
-            })),
-          };
-        }),
+    const capability: fhir4.CapabilityStatement = {
+      resourceType: 'CapabilityStatement',
+      id: 'fhir-edu-server',
+      meta: {
+        versionId: '1',
+        lastUpdated: new Date().toISOString(),
       },
-    ],
-  };
-
-  if (smartConfig) {
-    capability.rest![0].security = {
-      cors: true,
-      service: [
+      status: 'active',
+      date: new Date().toISOString(),
+      kind: 'instance',
+      fhirVersion: '4.0.1',
+      format: ['application/fhir+json', 'application/json'],
+      rest: [
         {
-          coding: [
-            {
-              system: 'http://terminology.hl7.org/CodeSystem/restful-security-service',
-              code: 'SMART-on-FHIR',
-            },
-          ],
-          text: 'OAuth2 using SMART-on-FHIR profile (see http://details.smarthealthit.org)',
-        },
-      ],
-      extension: [
-        {
-          url: 'http://fhir-navigation.hl7.org/StructureDefinition/security-extensions-conformance',
-          extension: [
-            { url: 'authorize', valueUri: smartConfig.authorization_endpoint },
-            { url: 'token', valueUri: smartConfig.token_endpoint },
-          ],
+          mode: 'server',
+          resource: Object.keys(SEARCH_PARAM_REGISTRY).map((type) => {
+            const searchParams = SEARCH_PARAM_REGISTRY[type] ?? [];
+            return {
+              type: type as fhir4.CapabilityStatementRestResource['type'],
+              versioning: 'versioned',
+              interaction: [
+                { code: 'read' },
+                { code: 'vread' },
+                { code: 'update' },
+                { code: 'delete' },
+                { code: 'history-instance' },
+                { code: 'create' },
+                { code: 'search-type' },
+              ],
+              searchParam: searchParams.map((p) => ({
+                name: p.name,
+                type: p.type,
+                documentation: p.documentation ?? '',
+              })),
+            };
+          }),
         },
       ],
     };
-  }
 
-  return capability;
+    if (smartConfig) {
+      capability.rest![0].security = {
+        cors: true,
+        service: [
+          {
+            coding: [
+              {
+                system: 'http://terminology.hl7.org/CodeSystem/restful-security-service',
+                code: 'SMART-on-FHIR',
+              },
+            ],
+            text: 'OAuth2 using SMART-on-FHIR profile (see http://details.smarthealthit.org)',
+          },
+        ],
+        extension: [
+          {
+            url: 'http://fhir-navigation.hl7.org/StructureDefinition/security-extensions-conformance',
+            extension: [
+              { url: 'authorize', valueUri: smartConfig.authorization_endpoint },
+              { url: 'token', valueUri: smartConfig.token_endpoint },
+            ],
+          },
+        ],
+      };
+    }
+
+    return capability;
+  }
 }
