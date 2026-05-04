@@ -4,7 +4,6 @@ import { type FhirResult, ok, jsonResult, badGateway } from './fhirResult';
 import { SEARCH_PARAM_REGISTRY } from './searchParams';
 
 interface MetadataServiceConfig {
-  smartEnabled: boolean;
   oidcDiscoveryEndpoint?: URL;
 }
 
@@ -97,7 +96,7 @@ export class MetadataService {
 
   async buildCapabilityStatement(): Promise<FhirResult<fhir4.CapabilityStatement>> {
     let smartConfig: SmartConfig | undefined;
-    if (this.config.smartEnabled) {
+    if (this.config.oidcDiscoveryEndpoint) {
       const result = await this.fetchSmartConfig();
       result.match(
         (sc) => { smartConfig = sc; },

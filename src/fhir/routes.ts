@@ -67,7 +67,7 @@ export function buildFhirRoutes(store: ResourceStore, config: FhirConfig): FhirR
   const routes: FhirRoute[] = [];
   const metadata = new MetadataService(config);
 
-  if (config.smartEnabled) {
+  if (config.oidcDiscoveryEndpoint) {
     routes.push({
       method: 'GET',
       path: '/.well-known/smart-configuration',
@@ -88,7 +88,7 @@ export function buildFhirRoutes(store: ResourceStore, config: FhirConfig): FhirR
   });
 
   for (const resourceType of Object.keys(SEARCH_PARAM_REGISTRY)) {
-    const baseUrl = `${config.baseUrl.href}/${resourceType}`;
+    const baseUrl = `${config.fhirBaseUrl.href}/${resourceType}`;
     routes.push(...resourceRoutes(store, resourceType, baseUrl));
   }
 

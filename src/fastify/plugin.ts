@@ -9,20 +9,11 @@ export async function fhirPlugin(
 ): Promise<void> {
   const { config } = options;
 
-  const fhirConfig: FhirConfig = config.storeType === 'sqlite'
-    ? {
-        storeType: 'sqlite',
-        sqlitePath: config.sqlitePath,
-        baseUrl: config.fhirBaseUrl,
-        smartEnabled: config.smartEnabled,
-        oidcDiscoveryEndpoint: config.oidcDiscoveryEndpoint,
-      }
-    : {
-        storeType: 'memory',
-        baseUrl: config.fhirBaseUrl,
-        smartEnabled: config.smartEnabled,
-        oidcDiscoveryEndpoint: config.oidcDiscoveryEndpoint,
-      };
+  const { fhirBaseUrl, oidcDiscoveryEndpoint } = config;
+  const store = config.storeType === 'sqlite'
+    ? { storeType: 'sqlite' as const, sqlitePath: config.sqlitePath }
+    : { storeType: 'memory' as const };
+  const fhirConfig: FhirConfig = { store, fhirBaseUrl, oidcDiscoveryEndpoint };
 
   const { dispatch } = bootstrap(fhirConfig);
 
@@ -32,7 +23,7 @@ export async function fhirPlugin(
     (_req, body, done) => done(null, body),
   );
 
-  if (config.smartEnabled) {
+  if (config.oidcDiscoveryEndpoint) {
     fastify.addHook('onRequest', smartAuthHook);
   }
 

@@ -7,7 +7,6 @@ function loadConfig() {
   const baseUrl = getBaseUrl();
   const fhirBaseUrl = new URL(`${baseUrl.origin}/fhir`);
   const oidcDiscoveryEndpoint = getOidcDiscoveryEndpoint();
-  const smartEnabled = !!oidcDiscoveryEndpoint;
   const storeType = getStoreType();
   const sqlitePath = process.env.SQLITE_PATH ?? './data/fhir.db';
 
@@ -16,7 +15,6 @@ function loadConfig() {
     port,
     fhirBaseUrl,
     oidcDiscoveryEndpoint,
-    smartEnabled,
     storeType,
     sqlitePath,
   };

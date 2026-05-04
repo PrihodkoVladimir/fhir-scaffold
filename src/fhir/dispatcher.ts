@@ -30,7 +30,7 @@ export function createFhirDispatcher(store: ResourceStore, config: FhirConfig) {
   }): Promise<FhirResult<unknown>> {
     try {
       const [rawPath, rawQuery = ''] = req.url.split('?', 2);
-      const path = rawPath.slice(config.baseUrl.pathname.length) || '/';
+      const path = rawPath.slice(config.fhirBaseUrl.pathname.length) || '/';
       const query = Object.fromEntries(new URLSearchParams(rawQuery));
 
       let body: unknown;
