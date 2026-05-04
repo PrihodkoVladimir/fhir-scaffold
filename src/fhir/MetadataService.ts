@@ -1,8 +1,12 @@
 import type * as fhir4 from 'fhir/r4';
 import { ResultAsync, okAsync, errAsync } from 'neverthrow';
-import { type FhirConfig } from './config';
 import { type FhirResult, ok, jsonResult, badGateway } from './fhirResult';
 import { SEARCH_PARAM_REGISTRY } from './searchParams';
+
+interface MetadataServiceConfig {
+  smartEnabled: boolean;
+  oidcDiscoveryEndpoint?: URL;
+}
 
 interface OpenIdConfig {
   issuer: string;
@@ -24,7 +28,7 @@ interface SmartConfig {
 export class MetadataService {
   private cache: SmartConfig | null = null;
 
-  constructor(private readonly config: FhirConfig) { }
+  constructor(private readonly config: MetadataServiceConfig) { }
 
   private fetchSmartConfig(): ResultAsync<SmartConfig, string> {
     if (this.cache) {
