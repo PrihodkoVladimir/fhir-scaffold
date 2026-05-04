@@ -1,7 +1,7 @@
 import type * as fhir4 from 'fhir/r4';
 import { type FhirConfig } from './config';
 import { type ResourceStore } from './ResourceStore';
-import { type FhirResult, ok, badGateway, jsonResult } from './fhirResult';
+import { type FhirResult } from './fhirResult';
 import { MetadataService } from './MetadataService';
 import { search, create, read, readVersion, history, update, deleteResource, processTransaction } from './interactions';
 import { SEARCH_PARAM_REGISTRY } from './searchParams';
@@ -71,20 +71,14 @@ export function buildFhirRoutes(store: ResourceStore, config: FhirConfig): FhirR
     routes.push({
       method: 'GET',
       path: '/.well-known/smart-configuration',
-      handler: async () => {
-        const result = await metadata.getSmartConfig();
-        return result.match<FhirResult<unknown>>(
-          (smartConfig) => jsonResult(smartConfig),
-          (error) => badGateway(error),
-        );
-      },
+      handler: () => metadata.getSmartConfig(),
     });
   }
 
   routes.push({
     method: 'GET',
     path: '/metadata',
-    handler: async () => ok(await metadata.buildCapabilityStatement()),
+    handler: () => metadata.buildCapabilityStatement(),
   });
 
   routes.push({

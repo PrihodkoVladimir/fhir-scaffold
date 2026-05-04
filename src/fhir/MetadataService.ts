@@ -1,6 +1,7 @@
 import type * as fhir4 from 'fhir/r4';
 import { ResultAsync, okAsync, errAsync } from 'neverthrow';
 import { type FhirConfig } from './config';
+import { type FhirResult, ok, jsonResult, badGateway } from './fhirResult';
 import { SEARCH_PARAM_REGISTRY } from './searchParams';
 
 interface OpenIdConfig {
@@ -10,7 +11,7 @@ interface OpenIdConfig {
   jwks_uri: string;
 }
 
-export interface SmartConfig {
+interface SmartConfig {
   issuer: string;
   authorization_endpoint: string;
   token_endpoint: string;
@@ -23,9 +24,9 @@ export interface SmartConfig {
 export class MetadataService {
   private cache: SmartConfig | null = null;
 
-  constructor(private readonly config: FhirConfig) {}
+  constructor(private readonly config: FhirConfig) { }
 
-  getSmartConfig(): ResultAsync<SmartConfig, string> {
+  private fetchSmartConfig(): ResultAsync<SmartConfig, string> {
     if (this.cache) {
       return okAsync(this.cache);
     }
@@ -44,12 +45,12 @@ export class MetadataService {
         return (await response.json()) as OpenIdConfig;
       }),
       (e) => (e instanceof Error ? e.message : String(e)),
-    ).map((openIdConfig) => {
+    ).map(({ issuer, authorization_endpoint, token_endpoint, jwks_uri }) => {
       this.cache = {
-        issuer: openIdConfig.issuer,
-        authorization_endpoint: openIdConfig.authorization_endpoint,
-        token_endpoint: openIdConfig.token_endpoint,
-        jwks_uri: openIdConfig.jwks_uri,
+        issuer,
+        authorization_endpoint,
+        token_endpoint,
+        jwks_uri,
         scopes_supported: [
           'openid',
           'profile',
@@ -82,10 +83,18 @@ export class MetadataService {
     });
   }
 
-  async buildCapabilityStatement(): Promise<fhir4.CapabilityStatement> {
+  async getSmartConfig(): Promise<FhirResult<unknown>> {
+    const result = await this.fetchSmartConfig();
+    return result.match(
+      (sc) => jsonResult(sc),
+      (err) => badGateway(err),
+    );
+  }
+
+  async buildCapabilityStatement(): Promise<FhirResult<fhir4.CapabilityStatement>> {
     let smartConfig: SmartConfig | undefined;
     if (this.config.smartEnabled) {
-      const result = await this.getSmartConfig();
+      const result = await this.fetchSmartConfig();
       result.match(
         (sc) => { smartConfig = sc; },
         (error) => { console.error('Failed to include SMART security in metadata:', error); },
@@ -158,6 +167,6 @@ export class MetadataService {
       };
     }
 
-    return capability;
+    return ok(capability);
   }
 }
