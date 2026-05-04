@@ -1,7 +1,6 @@
 import { type FastifyInstance, type FastifyReply } from 'fastify';
 import { type AppConfig } from '../config';
-import { type FhirResult, type FhirConfig, createFhirDispatcher } from '../fhir';
-import { createStore } from '../fhir/infra';
+import { type FhirResult, type FhirConfig, bootstrap } from '../fhir';
 import { smartAuthHook } from '../middleware/smartAuth';
 
 export async function fhirPlugin(
@@ -25,7 +24,7 @@ export async function fhirPlugin(
         oidcDiscoveryEndpoint: config.oidcDiscoveryEndpoint,
       };
 
-  const dispatch = createFhirDispatcher(createStore(fhirConfig), fhirConfig);
+  const { dispatch } = bootstrap(fhirConfig);
 
   fastify.addContentTypeParser(
     /^application\/fhir\+json/,
