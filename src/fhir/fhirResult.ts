@@ -83,6 +83,16 @@ export function badGateway(message: string): FhirResult<fhir4.OperationOutcome> 
   return outcomeResult(502, 'error', 'transient', message);
 }
 
+export function unauthorized(message: string): FhirResult<fhir4.OperationOutcome> {
+  const result = outcomeResult(401, 'error', 'security', message);
+  result.headers!['WWW-Authenticate'] = 'Bearer realm="fhir"';
+  return result;
+}
+
+export function forbidden(message: string): FhirResult<fhir4.OperationOutcome> {
+  return outcomeResult(403, 'error', 'forbidden', message);
+}
+
 export function noContent(): FhirResult<never> {
   return { status: 204 };
 }

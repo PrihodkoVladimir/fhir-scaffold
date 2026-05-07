@@ -65,15 +65,7 @@ function resourceRoutes(store: ResourceStore, resourceType: string, baseUrl: str
 
 export function buildFhirRoutes(store: ResourceStore, config: FhirConfig): FhirRoute[] {
   const routes: FhirRoute[] = [];
-  const metadata = new MetadataService(config);
-
-  if (config.oidcDiscoveryEndpoint) {
-    routes.push({
-      method: 'GET',
-      path: '/.well-known/smart-configuration',
-      handler: () => metadata.getSmartConfig(),
-    });
-  }
+  const metadata = new MetadataService();
 
   routes.push({
     method: 'GET',

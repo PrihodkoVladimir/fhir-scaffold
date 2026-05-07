@@ -1,7 +1,7 @@
 import { type FastifyInstance, type FastifyReply } from 'fastify';
 import { type AppConfig } from '../config';
-import { type FhirResult, type FhirConfig, bootstrap } from '../fhir';
-import { smartAuthHook } from '../middleware/smartAuth';
+import { type FhirResult, type FhirConfig, bootstrap, FhirCompartmentChecker } from '../fhir';
+import { bootstrapSmart, type DispatchFn } from '../smart';
 
 export async function fhirPlugin(
   fastify: FastifyInstance,
@@ -10,12 +10,16 @@ export async function fhirPlugin(
   const { config } = options;
 
   const { fhirBaseUrl, oidcDiscoveryEndpoint } = config;
-  const store = config.storeType === 'sqlite'
-    ? { storeType: 'sqlite' as const, sqlitePath: config.sqlitePath }
-    : { storeType: 'memory' as const };
-  const fhirConfig: FhirConfig = { store, fhirBaseUrl, oidcDiscoveryEndpoint };
+  const store =
+    config.storeType === 'sqlite'
+      ? { storeType: 'sqlite' as const, sqlitePath: config.sqlitePath }
+      : { storeType: 'memory' as const };
+  const fhirConfig: FhirConfig = { store, fhirBaseUrl };
 
-  const { dispatch } = bootstrap(fhirConfig);
+  const { dispatch: fhirDispatch, store: resourceStore } = bootstrap(fhirConfig);
+  const checker = new FhirCompartmentChecker(resourceStore);
+
+  let dispatch: DispatchFn = fhirDispatch;
 
   fastify.addContentTypeParser(
     /^application\/fhir\+json/,
@@ -23,8 +27,17 @@ export async function fhirPlugin(
     (_req, body, done) => done(null, body),
   );
 
-  if (config.oidcDiscoveryEndpoint) {
-    fastify.addHook('onRequest', smartAuthHook);
+  if (oidcDiscoveryEndpoint) {
+    const result = await bootstrapSmart(oidcDiscoveryEndpoint, fhirBaseUrl, fhirDispatch, checker);
+    result.match(
+      ({ dispatch: smartDispatch, authHook }) => {
+        fastify.addHook('onRequest', authHook);
+        dispatch = smartDispatch;
+      },
+      (err) => {
+        console.warn('SMART auth disabled: initialization failed:', err);
+      },
+    );
   }
 
   fastify.all('/*', async (req, reply) => {
@@ -33,8 +46,9 @@ export async function fhirPlugin(
       url: req.url,
       body: req.body as string,
       headers: Object.fromEntries(
-        Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v])
-      ) as Record<string, string | undefined>
+        Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v]),
+      ) as Record<string, string | undefined>,
+      smartContext: req.smartContext,
     };
     const result = await dispatch(request);
     applyFhirResponse(reply, result);

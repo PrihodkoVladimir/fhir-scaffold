@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import Fastify from 'fastify';
-import { fhirPlugin } from './fastify/plugin';
+import { fhirPlugin } from './fastify';
 import { config } from './config';
 const fastify = Fastify({
   logger: config.nodeEnv === 'production'

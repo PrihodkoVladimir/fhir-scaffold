@@ -1,0 +1,1 @@
+export { fhirPlugin } from './plugin';

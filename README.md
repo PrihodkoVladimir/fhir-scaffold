@@ -1,6 +1,6 @@
 # fhir-scaffold
 
-FHIR R4 server scaffold. TypeScript/Node.js, no FHIR SDK.
+FHIR R4 server scaffold.
 
 ## Commands
 
@@ -25,7 +25,7 @@ The included HTTP request collection requires the VS Code **REST Client** extens
 |---|---|---|
 | `PORT` | `3000` | HTTP listen port |
 | `BASE_URL` | `http://localhost:3000` | Public base URL; FHIR base is `BASE_URL/fhir` |
-| `OIDC_DISCOVERY_ENDPOINT` | — | Optional. SMART on FHIR: URL of the OIDC `.well-known/openid-configuration` endpoint. Absent → SMART disabled |
+| `OIDC_DISCOVERY_ENDPOINT` | (none) | URL of the OIDC `.well-known/openid-configuration` endpoint. Absent disables SMART on FHIR. |
 
 ## Supported operations
 
@@ -44,28 +44,25 @@ The included HTTP request collection requires the VS Code **REST Client** extens
 
 ## Architecture
 
-Request path: `src/index.ts` → `fastify/plugin.ts` (`fhirPlugin`) → `fhir/router.ts` (`buildFhirRoutes`) → route handler → `applyFhirResponse`.
+The server is divided into three modules:
 
-`fhir/` has zero framework imports — it expresses routes as plain `FhirRoute` objects (`FhirRequest` in, `FhirResult` out). `fastify/plugin.ts` is the single seam that adapts these to Fastify.
+- `fhir/` is the domain layer. It has no HTTP framework dependencies and expresses all FHIR operations as pure request/response values.
+- `fastify/` is the adapter layer. It is the only module that imports from Fastify and translates domain routes into HTTP handlers.
+- `smart/` handles SMART on FHIR concerns: OIDC discovery, JWKS-backed token validation, and scope enforcement.
 
-The store is an in-memory `Map` behind a `ResourceStore` interface. To add a persistent store: implement `ResourceStore` and pass it into `fhirPlugin` in `src/index.ts`. Search params are matched at query time, not indexed at write time.
+The resource store is pluggable. An abstract interface is defined in the domain; the current implementations are in-memory and SQLite. New resource types are registered in a central search parameter registry; routes and CapabilityStatement entries are generated from it at startup.
 
-Transactions are atomic in intent; rollback is best-effort without a database transaction.
+## Status
 
-## Adding a new resource type
+**Completed**
 
-1. Add search param definitions to `src/fhir/searchParams.ts` (`SEARCH_PARAM_REGISTRY`).
+- CRUD: resource identity, logical delete, versioning, and ETag support
+- Search: string, token, date, and reference parameter matching
+- Transaction: Bundle processing with urn:uuid resolution
+- Metadata: CapabilityStatement generated from registered search parameters
+- SMART on FHIR: OIDC discovery, JWKS-backed JWT validation, and scope enforcement
+- SQLite store: persistent storage as an alternative to the in-memory default
 
-Routes and `CapabilityStatement` entries are generated from `SEARCH_PARAM_REGISTRY` at startup.
+**Planned**
 
-## Stages
-
-| Stage | Status | Notes |
-|---|---|---|
-| 1 — CRUD | done | Resource identity, logical delete, versioning, ETag |
-| 2 — Search | done | String/token/date/reference param matching |
-| 3 — Transaction | done | Bundle processing, urn:uuid resolution |
-| 4 — Metadata | done | CapabilityStatement auto-generated from registered search params |
-| 5 — SMART Auth | stub | Wire up JWT validation; point at Keycloak JWKS endpoint; enforce scopes |
-| 6 — SQLite | pending | Replace in-memory store with SQLite-backed version (same interface) |
-| 7 — Conformance testing | pending | Run against [Inferno](https://inferno.healthit.gov) or [Touchstone](https://touchstone.aegis.net) |
+- Conformance testing against [Inferno](https://inferno.healthit.gov) or [Touchstone](https://touchstone.aegis.net)
